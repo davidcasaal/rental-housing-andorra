@@ -1,0 +1,85 @@
+name: Scraping semanal pisos.ad
+
+on:
+  schedule:
+    # Cada jueves a las 06:00 UTC (07:00 en Andorra en invierno, 08:00 en verano).
+    - cron: "0 6 * * 4"
+  workflow_dispatch: # botón "Run workflow" para lanzarlo a mano
+
+# Nunca dos ejecuciones a la vez escribiendo en la misma base de datos.
+concurrency:
+  group: scraping-pisos-ad
+  cancel-in-progress: false
+
+jobs:
+  scraping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350 # límite de GitHub: 360
+    env:
+      DB_PATH: md:andorra_housing
+      MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+      OLLAMA_URL: http://localhost:11434/api/generate
+      MODELO: qwen2.5:7b
+      OLLAMA_TIMEOUT: "300" # sin GPU el modelo va más lento que en el Mac
+      OLLAMA_MODELS: ${{ github.workspace }}/.ollama-models
+      OLLAMA_KEEP_ALIVE: "-1" # mantener el modelo cargado en memoria toda la ejecución
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: |
+          pip install -r requirements.txt
+          pip install -e .
+
+      - name: Instalar Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          # El instalador lo arranca como servicio del sistema; lo paramos para lanzarlo
+          # nosotros con OLLAMA_MODELS apuntando a la carpeta que se guarda en caché.
+          sudo systemctl stop ollama || true
+
+      - name: Caché del modelo
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.OLLAMA_MODELS }}
+          key: ollama-${{ env.MODELO }}
+
+      - name: Arrancar Ollama y descargar el modelo
+        run: |
+          nohup ollama serve > ollama.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/tags > /dev/null && break; sleep 2; done
+          ollama pull "$MODELO"
+
+      - name: Scraping de pisos.ad
+        run: python -m andorra_housing.scraping.parsers.pisos_ad --accion ejecutar
+
+      - name: Copia de seguridad en Parquet
+        if: always()
+        run: python scripts/exportar_backup.py backup
+
+      - name: Guardar copia de seguridad
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backup-bd-${{ github.run_number }}
+          path: backup/
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Guardar HTML crudo de los anuncios nuevos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: html-crudo-${{ github.run_number }}
+          path: data/raw/
+          retention-days: 90
+          if-no-files-found: ignore
+
+      - name: Log de Ollama
+        if: failure()
+        run: tail -n 100 ollama.log || true
