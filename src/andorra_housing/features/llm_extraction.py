@@ -30,6 +30,9 @@ class ExtraccionLLM(BaseModel):
 
 OLLAMA_URL = os.environ["OLLAMA_URL"]
 MODELO = os.environ["MODELO"]
+# Segundos de espera por respuesta de Ollama. En el Mac basta con 60; en GitHub Actions
+# (solo CPU, sin GPU) el modelo es más lento y conviene subirlo.
+OLLAMA_TIMEOUT = int(os.environ.get("OLLAMA_TIMEOUT", "60"))
 
 VALORES_FURNISHED_COLADOS_EN_CONDITION = {
     "amueblado", "semi", "vacio", "furnished", "sin muebles",
@@ -112,7 +115,7 @@ def extraer_de_descripcion(descripcion: str, intentos: int = 3) -> tuple[Extracc
             respuesta = requests.post(
                 OLLAMA_URL,
                 json={"model": MODELO, "prompt": prompt, "format": "json", "stream": False},
-                timeout=60,
+                timeout=OLLAMA_TIMEOUT,
             )
             respuesta.raise_for_status()
             break
