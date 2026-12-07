@@ -58,6 +58,12 @@ jobs:
       - name: Scraping de pisos.ad
         run: python -m andorra_housing.scraping.parsers.pisos_ad --accion ejecutar
 
+      - name: Reintentar fallos del LLM
+        # Reprocesa los anuncios que quedaron en fallos_llm (esta semana o antes).
+        # Se ejecuta aunque el scraping haya fallado, salvo cancelación manual.
+        if: ${{ !cancelled() }}
+        run: python -m andorra_housing.scraping.parsers.pisos_ad --accion reintentar_fallos
+
       - name: Copia de seguridad en Parquet
         if: always()
         run: python scripts/exportar_backup.py backup
