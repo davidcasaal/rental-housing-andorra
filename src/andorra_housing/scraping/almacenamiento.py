@@ -8,14 +8,18 @@ from andorra_housing.scraping.base_scraper import PROJECT_ROOT
 
 load_dotenv(PROJECT_ROOT / ".env")
 
-# DB_PATH en .env es relativa a la raíz del proyecto (ej. "data/andorra_housing.duckdb"),
-# por eso se combina con PROJECT_ROOT -- así sigue siendo independiente de desde dónde se ejecute.
-DB_PATH = PROJECT_ROOT / os.environ["DB_PATH"]
+# DB_PATH en .env puede ser:
+# - una ruta relativa a la raíz del proyecto (ej. "data/andorra_housing.duckdb"): se combina con
+#   PROJECT_ROOT, así sigue siendo independiente de desde dónde se ejecute.
+# - una base de datos de MotherDuck (ej. "md:andorra_housing"): se usa tal cual. DuckDB lee el
+#   token de la variable de entorno MOTHERDUCK_TOKEN.
+_DB_PATH_ENV = os.environ["DB_PATH"]
+DB_PATH = _DB_PATH_ENV if _DB_PATH_ENV.startswith("md:") else str(PROJECT_ROOT / _DB_PATH_ENV)
 
 
 def conectar() -> duckdb.DuckDBPyConnection:
     """Abre (o crea si no existe) la base de datos DuckDB del proyecto."""
-    conexion = duckdb.connect(str(DB_PATH))
+    conexion = duckdb.connect(DB_PATH)
     conexion.execute("""
         CREATE TABLE IF NOT EXISTS anuncios (
             portal TEXT NOT NULL,

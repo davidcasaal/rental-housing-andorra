@@ -325,3 +325,19 @@ WHERE expenses_included IS NOT NULL AND (expenses_detail IS NULL OR expenses_det
 **Alternativas descartadas:**
 - Cuarta ronda de ajuste de prompt: descartada por los retornos decrecientes ya observados en las tres rondas anteriores.
 - Migrar a un modelo de decisión tipo Kev: descartado por ahora (ver decisión anterior).
+
+---
+
+## 2026-12-05 — Ejecución semanal en GitHub Actions y base de datos en MotherDuck
+
+**Decisión:** el scraping semanal deja de correr en el Mac. Corre cada jueves en GitHub Actions (runner público: 4 CPU, 16 GB RAM, minutos gratis), con Ollama y `qwen2.5:7b` instalados en el propio runner, y escribe en MotherDuck (`md:andorra_housing`). El histórico local se sube una vez con `scripts/subir_historico.py`.
+
+**Por qué:** si el Mac se pierde o se queda sin espacio, los datos se perdían. MotherDuck sigue siendo DuckDB (mismo SQL, cambio de una línea en `DB_PATH`), es gratis (10 GB) y es una única fuente de verdad: el workflow y las revisiones manuales de avisos escriben en el mismo sitio. Se mantiene el mismo modelo LLM para no cambiar la extracción.
+
+**Alternativas descartadas:**
+- Versionar el `.duckdb` en este repo: es público y los datos pueden contener información personal.
+- Fichero `.duckdb` en Cloudflare R2 o en un repo privado: sin cambios de código, pero hay que descargarlo para consultarlo y las escrituras manuales en local chocarían con la ejecución semanal.
+- Postgres (Supabase/Neon): reescribir el SQL y deshacer la decisión de DuckDB; Supabase pausa proyectos inactivos.
+- API de LLM gratuita en vez de Ollama en el runner: cambiaría el modelo y, con él, la extracción.
+
+**Reconsiderar si:** pisos.ad bloquea las IPs de GitHub (plan B: ejecutar en el Mac escribiendo en MotherDuck) o la extracción en CPU tarda demasiado.
