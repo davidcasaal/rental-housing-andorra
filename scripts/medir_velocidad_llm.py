@@ -23,8 +23,7 @@ def main() -> None:
     filas = conexion.execute(
         "SELECT portal_id, descripcion_raw FROM anuncios"
         " WHERE descripcion_raw IS NOT NULL AND descripcion_raw <> ''"
-        " ORDER BY hash(portal_id) LIMIT ?",
-        (n,),
+        f" ORDER BY hash(portal_id) LIMIT {n}"
     ).fetchall()
     conexion.close()
 
