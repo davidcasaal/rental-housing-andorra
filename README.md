@@ -6,7 +6,7 @@ Proyecto en construcción. Ver `plan_proyecto_andorra_housing.md` para el plan c
 
 ## Ejecución semanal en la nube
 
-El scraping de pisos.ad corre cada jueves en GitHub Actions (`.github/workflows/scraping_semanal.yml`), con Ollama (`qwen2.5:7b`) dentro del propio runner, y guarda los datos en [MotherDuck](https://motherduck.com) (DuckDB en la nube, plan gratuito). Cada ejecución deja además una copia de seguridad en Parquet y el HTML crudo de los anuncios nuevos como artefactos (90 días).
+El scraping de pisos.ad corre cada jueves en GitHub Actions (`.github/workflows/scraping_semanal.yml`), con Ollama (`gemma4:e4b`) dentro del propio runner, y guarda los datos en [MotherDuck](https://motherduck.com) (DuckDB en la nube, plan gratuito). Cada ejecución deja además una copia de seguridad en Parquet y el HTML crudo de los anuncios nuevos como artefactos (90 días).
 
 **Puesta en marcha (una sola vez):**
 
@@ -19,6 +19,8 @@ El scraping de pisos.ad corre cada jueves en GitHub Actions (`.github/workflows/
    ```
 4. Lanzar el workflow a mano (Actions → "Scraping semanal pisos.ad" → Run workflow) y revisar el resumen.
 5. Desactivar la programación local del Mac.
+
+**Reprocesar todo con el LLM** (por ejemplo, tras cambiar de modelo): Actions → "Reprocesar todos los anuncios con el LLM" → Run workflow. Se puede poner un límite para probar con pocos anuncios. Con `gemma4:e4b` tarda unos 19 s por anuncio en el runner. Guarda una copia de seguridad antes y otra después. En local: `python -m andorra_housing.scraping.parsers.pisos_ad --accion reprocesar_todo`.
 
 **Consultar los datos** desde el notebook o la terminal: poner `DB_PATH=md:andorra_housing` y `MOTHERDUCK_TOKEN` en `.env`; `almacenamiento.conectar()` funciona igual. También se puede consultar desde la web de MotherDuck.
 

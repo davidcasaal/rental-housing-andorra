@@ -5,7 +5,7 @@ from datetime import date
 
 from bs4 import BeautifulSoup
 
-from andorra_housing.features.llm_extraction import combinar_caracteristica, extraer_de_descripcion
+from andorra_housing.features.llm_extraction import MODELO, combinar_caracteristica, extraer_de_descripcion
 from andorra_housing.scraping import almacenamiento
 from andorra_housing.scraping.base_scraper import (
     calcular_hash,
@@ -356,14 +356,87 @@ def reintentar_fallos() -> None:
     conexion.close()
 
 
+CARACTERISTICAS = ["has_terrace", "has_balcony", "has_elevator", "has_storage"]
+
+
+def reprocesar_todo(limite: int | None = None) -> None:
+    """Vuelve a pasar por el LLM (modelo actual, variable MODELO) todos los anuncios con descripción.
+
+    Pensado para cuando se cambia de modelo. No descarga nada de pisos.ad: usa la
+    descripción ya guardada. Detalles importantes:
+    - has_terrace/has_balcony/... guardados ya son la combinación (estructurado OR LLM antiguo).
+      El valor estructurado original se reconstruye: si había aviso para ese campo, es su
+      valor_estructurado; si no, el estructurado coincidía con el valor guardado.
+    - Los avisos del anuncio se regeneran con el modelo nuevo. Un veredicto manual se conserva
+      solo si el LLM nuevo dice lo mismo que el antiguo en ese campo (si no, ya no aplica).
+    - Si el modelo nuevo falla en un anuncio, se conservan sus datos antiguos y se apunta
+      en fallos_llm, como en el flujo normal.
+    """
+    conexion = almacenamiento.conectar()
+    consulta = (
+        "SELECT portal_id, descripcion_raw, has_terrace, has_balcony, has_elevator, has_storage"
+        " FROM anuncios WHERE portal = 'pisos_ad'"
+        " AND descripcion_raw IS NOT NULL AND descripcion_raw <> '' ORDER BY portal_id"
+    )
+    if limite is not None:
+        consulta += f" LIMIT {int(limite)}"
+    filas = conexion.execute(consulta).fetchall()
+    print(f"{len(filas)} anuncios a reprocesar con el modelo {MODELO}")
+
+    inicio_total = time.perf_counter()
+    num_ok = num_fallos = 0
+    for i, (portal_id, descripcion, *guardados) in enumerate(filas, start=1):
+        inicio = time.perf_counter()
+        avisos_antiguos = almacenamiento.obtener_avisos_de_anuncio(conexion, "pisos_ad", portal_id)
+        valores_estructurados = {}
+        for campo, valor_guardado in zip(CARACTERISTICAS, guardados):
+            if campo in avisos_antiguos:
+                valores_estructurados[campo] = avisos_antiguos[campo][0]
+            else:
+                valores_estructurados[campo] = valor_guardado
+
+        extraccion, texto_crudo = extraer_de_descripcion(descripcion)
+        if extraccion is None:
+            num_fallos += 1
+            almacenamiento.guardar_fallo_llm(conexion, "pisos_ad", portal_id, descripcion, texto_crudo)
+            print(f"[{i}/{len(filas)}] {portal_id}: FALLO, se conservan los datos anteriores")
+            continue
+
+        veredictos_que_siguen = {
+            campo: veredicto
+            for campo, (_, valor_llm_antiguo, veredicto) in avisos_antiguos.items()
+            if veredicto is not None and getattr(extraccion, f"{campo}_llm") == valor_llm_antiguo
+        }
+        almacenamiento.borrar_avisos_de_anuncio(conexion, "pisos_ad", portal_id)
+        _combinar_y_guardar_extraccion(conexion, portal_id, descripcion, extraccion, valores_estructurados)
+        for campo, veredicto in veredictos_que_siguen.items():
+            almacenamiento.guardar_veredicto_aviso(conexion, "pisos_ad", portal_id, campo, veredicto)
+        almacenamiento.borrar_fallo_llm(conexion, "pisos_ad", portal_id)
+        num_ok += 1
+        print(f"[{i}/{len(filas)}] {portal_id}: ok ({time.perf_counter() - inicio:.1f} s)")
+
+    conexion.close()
+    minutos = (time.perf_counter() - inicio_total) / 60
+    print()
+    print("=== Resumen ===")
+    print(f"Reprocesados bien: {num_ok}")
+    print(f"Fallos (se quedan con los datos anteriores y van a fallos_llm): {num_fallos}")
+    print(f"Tiempo total: {minutos:.0f} min")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--accion",
         required=True,
-        choices=["ejecutar", "reintentar_fallos"],
+        choices=["ejecutar", "reintentar_fallos", "reprocesar_todo"],
         help="Qué acción realizar: 'ejecutar' para recorrer todo pisos.ad, o "
-             "'reintentar_fallos' para procesar los anuncios que fallaron antes con el LLM.",
+             "'reintentar_fallos' para procesar los anuncios que fallaron antes con el LLM, o "
+             "'reprocesar_todo' para volver a pasar por el LLM todos los anuncios guardados.",
+    )
+    parser.add_argument(
+        "--limite", type=int, default=None,
+        help="Solo con reprocesar_todo: procesar como mucho este número de anuncios (para probar).",
     )
     args = parser.parse_args()
 
@@ -371,6 +444,8 @@ def main() -> None:
         ejecutar()
     elif args.accion == "reintentar_fallos":
         reintentar_fallos()
+    elif args.accion == "reprocesar_todo":
+        reprocesar_todo(args.limite)
 
 
 if __name__ == "__main__":
