@@ -20,6 +20,8 @@ El scraping de pisos.ad corre cada jueves en GitHub Actions (`.github/workflows/
 4. Lanzar el workflow a mano (Actions → "Scraping semanal pisos.ad" → Run workflow) y revisar el resumen.
 5. Desactivar la programación local del Mac.
 
+**Reprocesar todo con el LLM** (por ejemplo, tras cambiar de modelo): Actions → "Reprocesar todos los anuncios con el LLM" → Run workflow. Se puede poner un límite para probar con pocos anuncios. Con `gemma4:e4b` tarda unos 19 s por anuncio en el runner. Guarda una copia de seguridad antes y otra después. En local: `python -m andorra_housing.scraping.parsers.pisos_ad --accion reprocesar_todo`.
+
 **Consultar los datos** desde el notebook o la terminal: poner `DB_PATH=md:andorra_housing` y `MOTHERDUCK_TOKEN` en `.env`; `almacenamiento.conectar()` funciona igual. También se puede consultar desde la web de MotherDuck.
 
 Nota: GitHub desactiva los workflows programados si el repositorio pasa 60 días sin actividad; si ocurre, se reactiva desde la pestaña Actions.

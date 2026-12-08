@@ -1,0 +1,93 @@
+name: Reprocesar todos los anuncios con el LLM
+
+# Vuelve a pasar por el LLM (MODELO de abajo) todos los anuncios ya guardados en MotherDuck.
+# Se lanza a mano, por ejemplo tras cambiar de modelo. No descarga nada de pisos.ad.
+on:
+  workflow_dispatch:
+    inputs:
+      limite:
+        description: "Máximo de anuncios a reprocesar (vacío = todos)"
+        required: false
+        default: ""
+
+# Comparte grupo con el scraping semanal: nunca escriben a la vez en la base de datos.
+concurrency:
+  group: scraping-pisos-ad
+  cancel-in-progress: false
+
+jobs:
+  reprocesar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350 # límite de GitHub: 360
+    env:
+      DB_PATH: md:andorra_housing
+      MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+      OLLAMA_URL: http://localhost:11434/api/generate
+      MODELO: gemma4:e4b
+      OLLAMA_TIMEOUT: "300"
+      OLLAMA_MODELS: ${{ github.workspace }}/.ollama-models
+      OLLAMA_KEEP_ALIVE: "-1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: |
+          pip install -r requirements.txt
+          pip install -e .
+
+      - name: Copia de seguridad ANTES de reprocesar
+        run: python scripts/exportar_backup.py backup-antes
+
+      - name: Guardar copia de seguridad previa
+        uses: actions/upload-artifact@v4
+        with:
+          name: backup-antes-reproceso-${{ github.run_number }}
+          path: backup-antes/
+          retention-days: 90
+
+      - name: Instalar Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+
+      - name: Caché del modelo
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.OLLAMA_MODELS }}
+          key: ollama-${{ env.MODELO }}
+
+      - name: Arrancar Ollama y descargar el modelo
+        run: |
+          nohup ollama serve > ollama.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/tags > /dev/null && break; sleep 2; done
+          ollama pull "$MODELO"
+
+      - name: Reprocesar
+        run: |
+          if [ -n "${{ inputs.limite }}" ]; then
+            python -m andorra_housing.scraping.parsers.pisos_ad --accion reprocesar_todo --limite "${{ inputs.limite }}"
+          else
+            python -m andorra_housing.scraping.parsers.pisos_ad --accion reprocesar_todo
+          fi
+
+      - name: Copia de seguridad después
+        if: always()
+        run: python scripts/exportar_backup.py backup
+
+      - name: Guardar copia de seguridad posterior
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backup-despues-reproceso-${{ github.run_number }}
+          path: backup/
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Log de Ollama
+        if: failure()
+        run: tail -n 100 ollama.log || true

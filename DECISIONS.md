@@ -355,4 +355,8 @@ WHERE expenses_included IS NOT NULL AND (expenses_detail IS NULL OR expenses_det
 - Amazon Ergo: 1,1 billones de parámetros, inviable en local y de pago en Bedrock.
 - APIs gratuitas (Google AI Studio, Groq, OpenRouter): límites diarios y dependencia externa; quedan como plan B.
 
+**Medido en el runner de GitHub (15 anuncios, solo CPU):** `gemma4:e4b` 19 s por anuncio, `qwen2.5:7b` 38 s; ambos 15/15 JSON válidos.
+
+**Reproceso del histórico:** workflow manual "Reprocesar todos los anuncios con el LLM" (`--accion reprocesar_todo`). Reconstruye el valor estructurado de terraza/balcón/ascensor/trastero a partir de los avisos (lo guardado es ya la combinación con el LLM antiguo), regenera los avisos y conserva un veredicto manual solo si el modelo nuevo dice lo mismo que el antiguo. Hace copia de seguridad en Parquet antes y después.
+
 **Reconsiderar si:** en la muestra manual de 100 anuncios acierta menos campos que `qwen2.5:7b`, o si en CPU es claramente más lento (medir con `scripts/medir_velocidad_llm.py`).

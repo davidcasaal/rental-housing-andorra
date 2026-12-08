@@ -193,6 +193,21 @@ def guardar_aviso(
     conexion.commit()
 
 
+def obtener_avisos_de_anuncio(conexion: duckdb.DuckDBPyConnection, portal: str, portal_id: str) -> dict:
+    """Devuelve {campo: (valor_estructurado, valor_llm, veredicto)} con los avisos de un anuncio."""
+    filas = conexion.execute(
+        "SELECT campo, valor_estructurado, valor_llm, veredicto FROM avisos WHERE portal = ? AND portal_id = ?",
+        (portal, portal_id),
+    ).fetchall()
+    return {campo: (estructurado, llm, veredicto) for campo, estructurado, llm, veredicto in filas}
+
+
+def borrar_avisos_de_anuncio(conexion: duckdb.DuckDBPyConnection, portal: str, portal_id: str) -> None:
+    """Borra todos los avisos de un anuncio (se usa antes de volver a pasarlo por el LLM)."""
+    conexion.execute("DELETE FROM avisos WHERE portal = ? AND portal_id = ?", (portal, portal_id))
+    conexion.commit()
+
+
 def existe(conexion: duckdb.DuckDBPyConnection, portal: str, portal_id: str) -> bool:
     """True si ya hay una fila guardada para este (portal, portal_id)."""
     fila = conexion.execute(
