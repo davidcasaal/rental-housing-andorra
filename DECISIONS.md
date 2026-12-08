@@ -341,3 +341,22 @@ WHERE expenses_included IS NOT NULL AND (expenses_detail IS NULL OR expenses_det
 - API de LLM gratuita en vez de Ollama en el runner: cambiaría el modelo y, con él, la extracción.
 
 **Reconsiderar si:** pisos.ad bloquea las IPs de GitHub (plan B: ejecutar en el Mac escribiendo en MotherDuck) o la extracción en CPU tarda demasiado.
+
+---
+
+## 2026-12-08 — Modelo de extracción LLM: `gemma4:e4b` en vez de `qwen2.5:7b`
+
+**Decisión:** la extracción de texto libre pasa a usar `gemma4:e4b` (Google, abril de 2026) en Ollama, tanto en el workflow semanal como en local. La llamada a Ollama envía `think: false` para que el modelo no "piense" antes de responder.
+
+**Por qué:** sigue siendo gratis y local (licencia Apache 2.0, sin API ni cuenta), cabe en el runner de GitHub (~9,5 GB) y en los benchmarks publicados supera a `qwen2.5:7b` en conocimiento (MMLU-Pro 69,4 vs 56,3) y en multilingüe (MMMLU 76,6), que es lo que importa con descripciones en catalán. El riesgo que descartó a `gemma2:9b` (texto fuera del JSON) queda cubierto por `format: "json"` y la validación Pydantic.
+
+**Alternativas descartadas:**
+- `nemotron-3-nano:4b` (NVIDIA): muy ligero, pero NVIDIA lo declara solo para inglés.
+- Amazon Ergo: 1,1 billones de parámetros, inviable en local y de pago en Bedrock.
+- APIs gratuitas (Google AI Studio, Groq, OpenRouter): límites diarios y dependencia externa; quedan como plan B.
+
+**Medido en el runner de GitHub (15 anuncios, solo CPU):** `gemma4:e4b` 19 s por anuncio, `qwen2.5:7b` 38 s; ambos 15/15 JSON válidos.
+
+**Reproceso del histórico:** workflow manual "Reprocesar todos los anuncios con el LLM" (`--accion reprocesar_todo`). Reconstruye el valor estructurado de terraza/balcón/ascensor/trastero a partir de los avisos (lo guardado es ya la combinación con el LLM antiguo), regenera los avisos y conserva un veredicto manual solo si el modelo nuevo dice lo mismo que el antiguo. Hace copia de seguridad en Parquet antes y después.
+
+**Reconsiderar si:** en la muestra manual de 100 anuncios acierta menos campos que `qwen2.5:7b`, o si en CPU es claramente más lento (medir con `scripts/medir_velocidad_llm.py`).
