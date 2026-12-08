@@ -6,7 +6,7 @@ Proyecto en construcción. Ver `plan_proyecto_andorra_housing.md` para el plan c
 
 ## Ejecución semanal en la nube
 
-El scraping de pisos.ad corre cada jueves en GitHub Actions (`.github/workflows/scraping_semanal.yml`), con Ollama (`qwen2.5:7b`) dentro del propio runner, y guarda los datos en [MotherDuck](https://motherduck.com) (DuckDB en la nube, plan gratuito). Cada ejecución deja además una copia de seguridad en Parquet y el HTML crudo de los anuncios nuevos como artefactos (90 días).
+El scraping de pisos.ad corre cada jueves en GitHub Actions (`.github/workflows/scraping_semanal.yml`), con Ollama (`gemma4:e4b`) dentro del propio runner, y guarda los datos en [MotherDuck](https://motherduck.com) (DuckDB en la nube, plan gratuito). Cada ejecución deja además una copia de seguridad en Parquet y el HTML crudo de los anuncios nuevos como artefactos (90 días).
 
 **Puesta en marcha (una sola vez):**
 

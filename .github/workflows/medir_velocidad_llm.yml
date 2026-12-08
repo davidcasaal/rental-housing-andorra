@@ -1,0 +1,67 @@
+name: Medir velocidad del LLM
+
+# Compara cuánto tarda cada modelo de Ollama en extraer una muestra de anuncios en el
+# runner de GitHub (solo CPU). Solo lee de MotherDuck, no escribe nada.
+on:
+  workflow_dispatch:
+    inputs:
+      n_anuncios:
+        description: "Anuncios a medir por modelo"
+        default: "15"
+  pull_request:
+    paths:
+      - scripts/medir_velocidad_llm.py
+      - .github/workflows/medir_velocidad_llm.yml
+
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        modelo: ["qwen2.5:7b", "gemma4:e4b"]
+    env:
+      DB_PATH: md:andorra_housing
+      MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+      OLLAMA_URL: http://localhost:11434/api/generate
+      MODELO: ${{ matrix.modelo }}
+      OLLAMA_TIMEOUT: "300"
+      OLLAMA_MODELS: ${{ github.workspace }}/.ollama-models
+      OLLAMA_KEEP_ALIVE: "-1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: |
+          pip install -r requirements.txt
+          pip install -e .
+
+      - name: Instalar Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+
+      - name: Caché del modelo
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.OLLAMA_MODELS }}
+          key: ollama-${{ env.MODELO }}
+
+      - name: Arrancar Ollama y descargar el modelo
+        run: |
+          nohup ollama serve > ollama.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/tags > /dev/null && break; sleep 2; done
+          ollama pull "$MODELO"
+
+      - name: Medir
+        run: python scripts/medir_velocidad_llm.py ${{ inputs.n_anuncios || '15' }}
+
+      - name: Log de Ollama
+        if: failure()
+        run: tail -n 100 ollama.log || true

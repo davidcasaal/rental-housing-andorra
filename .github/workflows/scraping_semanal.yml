@@ -19,7 +19,7 @@ jobs:
       DB_PATH: md:andorra_housing
       MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
       OLLAMA_URL: http://localhost:11434/api/generate
-      MODELO: qwen2.5:7b
+      MODELO: gemma4:e4b
       OLLAMA_TIMEOUT: "300" # sin GPU el modelo va más lento que en el Mac
       OLLAMA_MODELS: ${{ github.workspace }}/.ollama-models
       OLLAMA_KEEP_ALIVE: "-1" # mantener el modelo cargado en memoria toda la ejecución

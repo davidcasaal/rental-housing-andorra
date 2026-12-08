@@ -114,7 +114,9 @@ def extraer_de_descripcion(descripcion: str, intentos: int = 3) -> tuple[Extracc
         try:
             respuesta = requests.post(
                 OLLAMA_URL,
-                json={"model": MODELO, "prompt": prompt, "format": "json", "stream": False},
+                # think=False: Gemma 4 (y otros modelos recientes) pueden "pensar" antes de
+                # responder; aquí no hace falta y lo haría mucho más lento.
+                json={"model": MODELO, "prompt": prompt, "format": "json", "stream": False, "think": False},
                 timeout=OLLAMA_TIMEOUT,
             )
             respuesta.raise_for_status()
